@@ -1,6 +1,7 @@
 package net.p3pp3rf1y.sophisticatedcore.controller;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ILinkedStorageEndpointProvider;
@@ -57,7 +58,7 @@ public interface IControllableStorage extends IControllerBoundable {
 
 	@Override
 	default void addToController(Level level, BlockPos pos, BlockPos controllerPos) {
-		WorldHelper.getBlockEntity(level, controllerPos, ControllerBlockEntityBase.class).ifPresent(c -> c.addStorage(getControlledStorageBlockPos()));
+		WorldHelper.getExistingBlockEntity(level, controllerPos, ControllerBlockEntityBase.class).ifPresent(c -> c.addStorage(getControlledStorageBlockPos()));
 	}
 
 	default void registerController(ControllerBlockEntityBase controllerBlockEntity) {
@@ -134,22 +135,9 @@ public interface IControllableStorage extends IControllerBoundable {
 	}
 
 	default void registerWithControllerOnLoad() {
-		getControllerPos().ifPresentOrElse(controllerPos -> {
-			Level level = getStorageBlockLevel();
-			if (!level.isClientSide()) {
-				BlockPos controlledStoragePos = getControlledStorageBlockPos();
-				WorldHelper.getLoadedBlockEntity(level, controllerPos, ControllerBlockEntityBase.class).ifPresent(controller -> {
-					if (controller.isStorageConnected(controlledStoragePos)) {
-						if (hasStorageData()) {
-							controller.addStorageStacksAndRegisterListeners(controlledStoragePos);
-						}
-					} else {
-						removeControllerPos();
-						tryToAddToController();
-					}
-				});
-			}
-		}, this::tryToAddToController);
+		if (getStorageBlockLevel() instanceof ServerLevel serverLevel) {
+			ControllerRegistrationQueue.enqueue(serverLevel, getStorageBlockPos());
+		}
 	}
 
 	default void reregisterWithController() {

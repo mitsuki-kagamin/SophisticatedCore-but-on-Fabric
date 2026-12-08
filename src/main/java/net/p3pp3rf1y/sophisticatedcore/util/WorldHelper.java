@@ -48,6 +48,13 @@ public class WorldHelper {
 		return teClass.isInstance(blockEntity) ? Optional.of(teClass.cast(blockEntity)) : Optional.empty();
 	}
 
+	// Читаем только уже созданные block entities, не поднимая отложенные NBT.
+	public static <T> Optional<T> getExistingBlockEntity(@Nullable Level level, BlockPos pos, Class<T> teClass) {
+		LevelChunk chunk = getLoadedChunk(level, pos);
+		BlockEntity blockEntity = chunk == null ? null : chunk.getBlockEntities().get(pos);
+		return teClass.isInstance(blockEntity) && !blockEntity.isRemoved() ? Optional.of(teClass.cast(blockEntity)) : Optional.empty();
+	}
+
 	public static boolean isChunkLoaded(@Nullable Level level, BlockPos pos) {
 		return getLoadedChunk(level, pos) != null;
 	}
