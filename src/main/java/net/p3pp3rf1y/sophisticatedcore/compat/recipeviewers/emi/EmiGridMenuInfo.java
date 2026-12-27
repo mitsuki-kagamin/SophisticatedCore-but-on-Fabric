@@ -6,7 +6,6 @@ import dev.emi.emi.api.recipe.VanillaEmiRecipeCategories;
 import dev.emi.emi.api.recipe.handler.EmiCraftContext;
 import dev.emi.emi.api.recipe.handler.StandardRecipeHandler;
 import dev.emi.emi.api.stack.EmiStack;
-import dev.emi.emi.platform.EmiClient;
 import dev.emi.emi.registry.EmiRecipeFiller;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -22,6 +21,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.p3pp3rf1y.sophisticatedcore.common.gui.ICraftingContainer;
 import net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase;
 import net.p3pp3rf1y.sophisticatedcore.common.gui.UpgradeContainerBase;
+import net.p3pp3rf1y.sophisticatedcore.compat.recipeviewers.common.ClientRecipeHelper;
+import net.p3pp3rf1y.sophisticatedcore.compat.recipeviewers.common.CraftingContainerRecipeTransferHandlerServer;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -50,7 +51,7 @@ public class EmiGridMenuInfo<C extends StorageContainerMenuBase<?>> implements S
 			return getCraftingSlots(handler);
 		}
 
-		List<Slot> slots = new ArrayList<>(handler.slots.stream().filter(s -> s.mayPickup(player)).toList());
+		List<Slot> slots = new ArrayList<>(getTransferInventorySlots(handler, player));
 		slots.addAll(getCraftingSlots(handler));
         return slots;
     }
@@ -67,6 +68,10 @@ public class EmiGridMenuInfo<C extends StorageContainerMenuBase<?>> implements S
 		UpgradeContainerBase<?, ?> openOrFirstCraftingContainer = handler.getOpenOrFirstCraftingContainer(recipeType).orElse(null);
         return Collections.unmodifiableList(openOrFirstCraftingContainer instanceof ICraftingContainer cc ? cc.getRecipeSlots() : Collections.emptyList());
     }
+
+	private List<Slot> getTransferInventorySlots(C handler, Player player) {
+		return handler.slots.stream().filter(slot -> CraftingContainerRecipeTransferHandlerServer.isInventorySlot(handler, player, slot)).toList();
+	}
 
 	private List<Slot> getPlayerInventorySlots(C handler) {
 		Player player = Minecraft.getInstance().player;
@@ -115,7 +120,7 @@ public class EmiGridMenuInfo<C extends StorageContainerMenuBase<?>> implements S
 			}
 
             Minecraft.getInstance().gui.setScreen(context.getScreen());
-            if (!EmiClient.onServer) {
+            if (!ClientPlayNetworking.canSend(EmiTransferRecipePayload.TYPE)) {
                 return EmiRecipeFiller.clientFill(this, recipe, context.getScreen(), stacks, context.getDestination());
             } else {
 				int action = switch(context.getDestination()) {
@@ -129,10 +134,10 @@ public class EmiGridMenuInfo<C extends StorageContainerMenuBase<?>> implements S
 					Slot output = getOutputSlot(container);
 					ClientPlayNetworking.send(
 							new EmiTransferRecipePayload(
-									net.p3pp3rf1y.sophisticatedcore.compat.recipeviewers.common.ClientRecipeHelper.recipeKey(recipe.getId()),
+									ClientRecipeHelper.recipeKey(recipe.getId()),
 									recipeTypeId,
 									action,
-									getInputSources(container).stream().map(s -> s == null ? -1 : s.index).toList(),
+									EmiTransferRecipePayload.getPacketSourceSlots(getTransferInventorySlots(container, Minecraft.getInstance().player), stacks),
 									getCraftingSlots(recipe, container).stream().map(s -> s == null ? -1 : s.index).toList(),
 									output == null ? -1 : output.index,
 									stacks,
